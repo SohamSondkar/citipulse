@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CityPluse - Smart Issue Reporting System v2.0</title>
+    <link rel="stylesheet" href="style.css">
+    
+    <!-- Google Maps API - Replace YOUR_API_KEY with your actual API key -->
+    <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCFV2KV0r1PxIKB8RvXuIcqrLcNwcM-3wo&libraries=places"></script>
+    <script src="script.js" type="module"></script>
+    
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getStorage } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
+
+        // Your Firebase configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyBq5_nZ_ibF07MkJLnmzZhhbrL9qz_NkLw",
+            authDomain: "asep-maps-project.firebaseapp.com",
+            projectId: "asep-maps-project",
+            storageBucket: "asep-maps-project.firebasestorage.app",
+            messagingSenderId: "486449905160",
+            appId: "1:486449905160:web:220a206d241ac0fd6bdbbd",
+            measurementId: "G-LX1PJ13MRK"
+        };
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        
+        // Make Firebase services available globally
+        window.db = getFirestore(app);
+        window.auth = getAuth(app);
+        window.storage = getStorage(app);
+        window.firebaseApp = app;
+    </script>
+</head>
+<body>
+    <!-- Admin Login Modal -->
+    <div id="loginModal" class="modal">
+        <div class="modal-content">
+            <h2>🔐 Admin Login</h2>
+            <form id="loginForm">
+                <div class="form-group">
+                    <label>Email</label>
+                    <input type="email" id="adminEmail" placeholder="Enter email" required>
+                </div>
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" id="adminPassword" placeholder="Enter password" required>
+                </div>
+                <button type="submit" class="btn">Login</button>
+                <p class="error-message" id="loginError"></p>
+            </form>
+        </div>
+    </div>
+
+    <div class="container">
+        <header>
+            <h1>🌍 CityPluse v2.0</h1>
+            <p class="tagline">Smart Issue Reporting System - Making Cities Better Together</p>
+            <div class="user-info">
+                <span style="font-size: 2em;">👤</span>
+                <div>
+                    <strong id="userName">Citizen Reporter</strong>
+                    <div class="points-display">⭐ <span id="userPoints">0</span> Points</div>
+                </div>
+                <div style="margin-left: auto;">
+                    <span id="userBadge" style="font-size: 2em;">🏅</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="nav-tabs">
+            <button class="tab-btn active" onclick="switchTab('report')">📝 Report Issue</button>
+            <button class="tab-btn" onclick="switchTab('map')">🗺️ Live Issue Map</button>
+            <button class="tab-btn" onclick="switchTab('leaderboard')">🏆 Leaderboard</button>
+            <button class="tab-btn" onclick="switchTab('admin')" id="adminTabBtn">🧑‍💼 Admin Panel</button>
+            <button class="tab-btn" onclick="switchTab('analytics')">📊 Analytics</button>
+        </div>
+
+        <!-- Report Issue Tab -->
+        <div id="report" class="tab-content active">
+            <h2>📝 Report a New Issue</h2>
+            <form id="issueForm">
+                <div class="form-group">
+                    <label>Your Name</label>
+                    <input type="text" id="reporterName" placeholder="Enter your name" required>
+                </div>
+                <div class="form-group">
+                    <label>Category</label>
+                    <select id="category" required>
+                        <option value="">Select Category</option>
+                        <option value="garbage">🗑️ Garbage/Waste</option>
+                        <option value="streetlight">💡 Streetlight Failure</option>
+                        <option value="pothole">🕳️ Pothole/Road Damage</option>
+                        <option value="water">💧 Water Supply Issue</option>
+                        <option value="electricity">⚡ Electricity Problem</option>
+                        <option value="other">🔧 Other</option>
+                    </select>
+                </div>
+                
+                <!-- Location with Map -->
+                <div class="form-group">
+                    <label>Location 📍</label>
+                    <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                        <input type="text" id="location" placeholder="Enter location or select on map" required style="flex: 1;">
+                        <button type="button" class="btn-secondary" onclick="getCurrentLocation()">📍 Use Current Location</button>
+                    </div>
+                    <div id="reportMap" style="height: 300px; border-radius: 10px; margin-top: 10px;"></div>
+                    <input type="hidden" id="latitude">
+                    <input type="hidden" id="longitude">
+                </div>
+
+                <div class="form-group">
+                    <label>Description</label>
+                    <textarea id="description" placeholder="Describe the issue in detail..." required></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Upload Photo (optional)</label>
+                    <input type="file" id="photo" accept="image/*">
+                </div>
+                <button type="submit" class="btn">Submit Report</button>
+            </form>
+        </div>
+
+        <!-- Live Issue Map Tab -->
+        <div id="map" class="tab-content">
+            <h2>🗺️ Live Issue Map</h2>
+            <div class="filter-section">
+                <button class="filter-btn active" onclick="filterIssues('all')">All Issues</button>
+                <button class="filter-btn" onclick="filterIssues('new')">🔴 New</button>
+                <button class="filter-btn" onclick="filterIssues('progress')">🟡 In Progress</button>
+                <button class="filter-btn" onclick="filterIssues('solved')">🟢 Solved</button>
+            </div>
+            <!-- Google Map -->
+            <div id="mainMap" style="height: 500px; border-radius: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.2);"></div>
+            
+            <!-- Issue Details Panel -->
+            <div id="issueDetailsPanel" class="issue-details-panel" style="display: none;">
+                <button class="close-btn" onclick="closeIssueDetails()">✕</button>
+                <div id="issueDetailsContent"></div>
+            </div>
+        </div>
+
+        <!-- Leaderboard Tab -->
+        <div id="leaderboard" class="tab-content">
+            <h2>🏆 Citizen Leaderboard</h2>
+            <p style="margin-bottom: 20px; color: #666;">Top reporters making a difference in our city!</p>
+            <div id="leaderboardContainer"></div>
+        </div>
+
+        <!-- Admin Panel Tab -->
+        <div id="admin" class="tab-content">
+            <div id="adminContent" style="display: none;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <h2>🧑‍💼 Admin Panel</h2>
+                    <button class="btn-secondary" onclick="adminLogout()">Logout</button>
+                </div>
+                <p style="margin-bottom: 20px; color: #666;">Manage and resolve reported issues</p>
+                <div class="filter-section">
+                    <button class="filter-btn active" onclick="filterAdminIssues('all')">All</button>
+                    <button class="filter-btn" onclick="filterAdminIssues('new')">New</button>
+                    <button class="filter-btn" onclick="filterAdminIssues('progress')">In Progress</button>
+                    <button class="filter-btn" onclick="filterAdminIssues('solved')">Solved</button>
+                </div>
+                <div id="adminContainer"></div>
+            </div>
+            <div id="adminLocked">
+                <div style="text-align: center; padding: 50px;">
+                    <div style="font-size: 5em; margin-bottom: 20px;">🔒</div>
+                    <h2>Access Restricted</h2>
+                    <p style="color: #666; margin: 20px 0;">This section is only accessible to authorized administrators.</p>
+                    <button class="btn" onclick="showLoginModal()">Admin Login</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Analytics Tab -->
+        <div id="analytics" class="tab-content">
+            <h2>📊 Analytics & Visualization</h2>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-label">Total Issues</div>
+                    <div class="stat-number" id="totalIssues">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Solved</div>
+                    <div class="stat-number" id="solvedIssues">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">In Progress</div>
+                    <div class="stat-number" id="progressIssues">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Pending</div>
+                    <div class="stat-number" id="newIssues">0</div>
+                </div>
+            </div>
+
+            <div class="chart-container">
+                <h3>Category-wise Distribution</h3>
+                <div id="categoryChart"></div>
+            </div>
+
+            <div class="chart-container">
+                <h3>Resolution Rate</h3>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="resolutionRate">0%</div>
+                </div>
+            </div>
+
+            <div class="chart-container">
+                <h3>📍 Issues by Location</h3>
+                <div id="locationStats"></div>
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>
+
